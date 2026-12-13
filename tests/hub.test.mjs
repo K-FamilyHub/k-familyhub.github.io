@@ -80,6 +80,19 @@ test('quests: schedules (school holidays, picked days) and status; no passwords 
   assert.equal(F.questSummary(QW, '2026-12-14').length, 1);
 });
 
+test('quests: screen time for today only, deleted ones skipped, running counts to now', () => {
+  const data = { ...QW, screenLimits: [{ userId: 'k1', minutes: 90 }], screen: [
+    { userId: 'k1', start: '2026-12-14 15:05', stop: '2026-12-14 15:40', deleted: false },
+    { userId: 'k1', start: '2026-12-14 17:00', stop: null, deleted: false },
+    { userId: 'k1', start: '2026-12-14 08:00', stop: '2026-12-14 09:00', deleted: true },
+    { userId: 'k1', start: '2026-12-13 10:00', stop: '2026-12-13 11:00', deleted: false }] };
+  const [k] = F.questSummary(data, '2026-12-14');
+  assert.equal(k.screenLimit, 90);
+  assert.equal(k.screen.length, 2);
+  assert.equal(F.screenMinutes(k.screen, '17:20'), 55);
+  assert.equal(F.questSummary(QW, '2026-12-14')[0].screenLimit, 60);
+});
+
 test('lists: tomorrow items, reminders order, shopping de-dupes, dinners by date', () => {
   const l = L.load(mem());
   assert.ok(L.addTomorrow(l, '  Take   meat out ', 'Mum', '2026-12-14'));

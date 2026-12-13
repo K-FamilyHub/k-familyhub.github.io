@@ -155,9 +155,21 @@ export function questSummary(data, today) {
       const status = st && st !== 'Rejected' ? st : 'Available';
       return { title: txt(q.title, 80), icon: txt(q.icon || '⭐', 8), status, time: q.schedule?.time ? txt(q.schedule.time, 5) : null, once: recurrence(q) === 'OnceOff' };
     }).filter(q => !(q.once && q.status === 'Completed'));
+    const lim = (Array.isArray(data?.screenLimits) ? data.screenLimits : []).find(l => l && l.userId === u.id);
+    const screen = (Array.isArray(data?.screen) ? data.screen : [])
+      .filter(x => x && x.userId === u.id && !x.deleted && typeof x.start === 'string' && x.start.slice(0, 10) === today)
+      .map(x => ({ start: x.start.slice(11, 16), stop: typeof x.stop === 'string' ? x.stop.slice(11, 16) : null }))
+      .filter(x => TIME.test(x.start) && (x.stop == null || TIME.test(x.stop)));
     return { name: txt(u.displayName || u.username || 'Child', 30), coins: Number(u.coins) || 0, quests: list,
+      screen, screenLimit: lim && Number.isFinite(lim.minutes) ? lim.minutes : 60,
       waiting: list.filter(q => q.status === 'PendingApproval').length, done: list.filter(q => q.status === 'Completed').length };
   });
+}
+
+/** Minutes of screen time today, counting a running timer up to `nowHHMM` (capped at 4 hours each). */
+export function screenMinutes(screen, nowHHMM) {
+  const m = t => +t.slice(0, 2) * 60 + +t.slice(3, 5);
+  return (screen || []).reduce((n, x) => n + Math.max(0, Math.min(240, m(x.stop || nowHHMM) - m(x.start))), 0);
 }
 
 async function refreshQuests({ ls, fetchFn, token, today, nowMs }) {

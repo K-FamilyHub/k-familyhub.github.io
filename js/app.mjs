@@ -141,8 +141,17 @@ function kidsCard(full) {
       <div class="prog" style="background:${colS(p.colour)}"><div style="width:${pct}%;background-color:${col(p.colour)}"></div></div>
       <p class="nx">${total && k.done === total ? '🎉 All done today!' : next ? `Next: <b>${esc(next.icon)} ${esc(next.title)}</b>${next.time ? ' · by ' + esc(to12(next.time)) : ''}` : 'No quests today.'}</p>
       <p class="nx"><span class="coin" aria-hidden="true"></span>${k.coins} coins${k.waiting ? ` · ⏳ ${k.waiting} waiting for a grown-up` : ''}</p>
+      ${screenLine(k)}
       ${full ? `<div class="qchips">${k.quests.map(q => `<span class="qchip ${q.status === 'Completed' ? 'done' : q.status === 'PendingApproval' ? 'wait' : ''}">${q.status === 'Completed' ? '✅' : q.status === 'PendingApproval' ? '⏳' : esc(q.icon)} ${esc(q.title)}</span>`).join('')}</div>` : ''}</div>`;
   }).join('') + `<a class="btn go" href="${F.QW_APP}" target="_blank" rel="noopener">🐉 Open QuestWorld</a>`;
+}
+const mins = m => m >= 60 ? `${Math.floor(m / 60)} hr${m % 60 ? ' ' + (m % 60) + ' min' : ''}` : `${m} min`;
+function screenLine(k) {
+  const p = new Intl.DateTimeFormat('en-AU', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date());
+  const now = `${p.find(x => x.type === 'hour').value}:${p.find(x => x.type === 'minute').value}`;
+  const used = F.screenMinutes(k.screen, now), lim = k.screenLimit, on = (k.screen || []).find(x => !x.stop);
+  const over = lim > 0 && used > lim;
+  return `<p class="nx" style="${over ? 'color:var(--red);font-weight:800' : ''}">📺 ${mins(used)}${lim > 0 ? ' of ' + mins(lim) : ''} screen time${on ? ` · <b>on now since ${esc(to12(on.start))}</b>` : ''}${over ? ' · over' : ''}</p>`;
 }
 function dinnerCard() {
   const d = L.dinnerOn(lists(), todayISO());
