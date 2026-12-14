@@ -1,6 +1,7 @@
 import * as F from './feed.mjs';
 import * as L from './lists.mjs';
 import * as P from './photos.mjs';
+import * as IN from './inbox.mjs';
 
 const ls = localStorage, $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -273,7 +274,7 @@ const IDLE_KEY = 'fh_idle_min_v1', idleMin = () => { const v = +ls.getItem(IDLE_
 async function settingsSheet() {
   const n = await P.count().catch(() => 0), st = F.state(ls);
   openSheet(`<h2>Settings</h2>
-    <p class="hint">${esc(F.statusText(st))}${st.quests ? ' · quests: ' + esc(st.quests) : ''}</p>
+    <p class="hint">${esc(F.statusText(st))}${st.quests ? ' · quests: ' + esc(st.quests) : ''} · phone inbox: ${esc(ls.getItem(INBOX_STATE) === 'ok' ? 'connected' : ls.getItem(INBOX_STATE) || 'not checked yet')}</p>
     <div class="btns"><button class="btn soft" data-act="refresh">↻ Update now</button></div>
     <label>📷 Screensaver photos (${n} of ${P.LIMIT})</label>
     <input class="field" id="pFiles" type="file" accept="image/*" multiple>
@@ -338,7 +339,7 @@ document.addEventListener('click', async e => {
   }
   else if (a === 'refresh') { closeSheet(); await refreshAll(); toast(F.statusText(F.state(ls))); }
   else if (a === 'swap-key') { if (F.saveToken(ls, $('nTok').value)) { closeSheet(); await refreshAll(); toast('New key saved ✓'); } else toast("That doesn't look like a key."); }
-  else if (a === 'forget') { F.forget(ls); ls.removeItem(WX_KEY); closeSheet(); render(); }
+  else if (a === 'forget') { F.forget(ls); ls.removeItem(WX_KEY); ls.removeItem(INBOX_STATE); closeSheet(); render(); }
   else if (a === 'photos-add') { const f = $('pFiles').files; if (!f.length) return toast('Choose some photos first'); toast('Adding photos…'); const r = await P.add([...f]); toast(`${r.added} added${r.full ? ' · photo limit reached' : ''} ✓`); settingsSheet(); }
   else if (a === 'photos-clear') { await P.removeAll(); toast('Photos removed'); settingsSheet(); }
 });
@@ -349,7 +350,26 @@ document.addEventListener('keydown', e => {
 });
 
 /* ---------- timers ---------- */
-async function refreshAll() { if (!F.on(ls)) return; await F.refresh({ ls, fetchFn: (...x) => fetch(...x), today: todayISO() }); render(); }
+const INBOX_STATE = 'fh_inbox_state_v1';
+/** Copy anything new from the phone inbox into this iPad's lists. */
+async function importInbox() {
+  const token = ls.getItem(F.TOKEN_KEY); if (!token) return;
+  const r = await IN.fetchNew({ ls, token, fetchFn: (...x) => fetch(...x) });
+  ls.setItem(INBOX_STATE, r.status);
+  if (!r.items.length) return;
+  const l = lists(), names = people().map(p => p.name);
+  const whoOf = w => names.find(n => n.toLowerCase() === String(w || '').toLowerCase()) || '';
+  const dayOf = at => { try { return new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date(at)); } catch { return todayISO(); } };
+  for (const i of r.items) {
+    if (i.kind === 'shopping') L.addShopping(l, i.text);
+    else if (i.kind === 'reminders') L.addReminder(l, i.text, i.due, whoOf(i.who));
+    else if (i.kind === 'tomorrow') L.addTomorrow(l, i.text, whoOf(i.who), dayOf(i.at));
+    else if (i.kind === 'notes') L.addNote(l, i.text);
+  }
+  L.save(ls, l); IN.markSeen(ls, r.items.map(i => i.id));
+  toast(`📱 ${r.items.length} new from your phone`);
+}
+async function refreshAll() { if (!F.on(ls)) return; await F.refresh({ ls, fetchFn: (...x) => fetch(...x), today: todayISO() }); await importInbox(); render(); }
 function tick() {
   const m = nowMins(), night = m < 360 || m >= 1110;
   document.documentElement.dataset.theme = night ? 'night' : 'day';
@@ -362,7 +382,7 @@ function tick() {
 render(); tick();
 setInterval(tick, 15000);
 if (F.on(ls)) { refreshAll(); refreshWeather(); }
-setInterval(refreshAll, 5 * 60000);
+setInterval(refreshAll, 2 * 60000);
 setInterval(refreshWeather, 30 * 60000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshAll(); });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
